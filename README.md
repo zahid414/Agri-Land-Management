@@ -1,70 +1,40 @@
-# Farm Record
+# Agri-Land Management
 
-Farm Record is a mobile-friendly, installable farm management application for recording land, crops, costs, sales, water use, tasks, and seasonal progress.
+An offline-first farm operations PWA built with HTML, CSS and vanilla JavaScript.
 
-It is a standalone web application built with HTML, CSS, and vanilla JavaScript. No build step or server-side database is required.
+## Main capabilities
 
-## Features
+- Land and crop-area records with acre, kanal and marla units
+- GPS pins, boundary marking, satellite map view and offline map tiles
+- Crop expenses, input quantities, harvest, sales, irrigation and vendor dues
+- Crop-stage timelines and custom farm tasks
+- Separate farm-wide finance ledger for machinery, repairs, fuel, salaries, overheads and other income
+- Person-to-person ledger with running balances
+- Farm dashboard, land summaries and presentation report
+- One consolidated Excel export containing land summaries, per-land details, farm-wide transactions and person balances
+- JSON backup/restore, optional folder backup and optional Supabase cloud backup
+- PWA installation and offline use
 
-- Track lands and crop areas in acres, kanals, or marlas
-- Mark land boundaries on an interactive map
-- Record sowing dates and view crop-stage schedules
-- Record expenses, sales, labour, fertilizer, pesticides, diesel, and irrigation
-- Track unpaid vendor dues and payments
-- View costs, net income, yield, water use, crop mix, and projected profit
-- Create a presentation-style farm performance report
-- Add and complete farm tasks
-- Export land data to Excel and save JSON backups
-- Install as a Progressive Web App (PWA)
-- Use the app offline after the initial visit
-- Cache downloaded land maps for offline viewing
+## Data safety
 
-## Data and privacy
+The app continues to use the existing `farmrec1` browser-storage key so an updated build can read the current local records. Local storage remains the offline source of truth. JSON backup/restore is available in Settings. Supabase cloud backup is optional and uses the configured publishable key; row-level security must remain enabled on the `farm_data` table.
 
-Farm records are stored in the browser's local storage. The app does not upload farm data to a server.
+Before clearing browser data, uninstalling the PWA, or changing devices, export a JSON backup. Do not put a Supabase service-role key in this frontend.
 
-Data can be downloaded as a JSON backup, shared or restored through the app, stored in a user-selected folder in supported desktop browsers, or exported to Excel sheets for individual lands.
+## GitHub Pages deployment
 
-Clearing browser data, switching browsers, or changing devices may make locally stored data unavailable. Create regular backup files.
+Upload these files to the repository root:
 
-## Run locally
+- `index.html`
+- `sw.js`
+- `manifest.webmanifest`
 
-Because the service worker and PWA features require HTTP rather than direct `file://` access, serve the repository with any local static server.
+Keep the existing icon files in the repository:
 
-For example, with Python:
+- `icon-192.png`
+- `icon-512.png`
+- `icon-maskable-512.png`
 
-```bash
-python3 -m http.server 8000
-```
+Then open **Settings → Pages**, select `main` and `/ (root)`, and save. The app should be available at the repository's GitHub Pages URL.
 
-Open `http://localhost:8000` in a browser.
-
-The app can also be deployed to a static web host.
-
-## Deploy with GitHub Pages
-
-1. Create a public GitHub repository.
-2. Upload `index.html`, `manifest.webmanifest`, `sw.js`, and the three icon PNG files.
-3. Open **Settings > Pages**.
-4. Select the `main` branch and the `/ (root)` folder.
-5. Save and wait for GitHub Pages to publish the app.
-
-The deployed URL will normally be:
-
-```text
-https://<username>.github.io/<repository>/
-```
-
-After opening the app once, Chrome or Edge can install it from the browser menu.
-
-## Offline maps
-
-Map tiles require an internet connection when they are first downloaded. The app saves relevant tiles through IndexedDB and can cache map areas for later offline use. Weather and live map data are not available without a connection.
-
-- `index.html` - application interface, styles, data model, and behavior
-- `manifest.webmanifest` - PWA name, colors, display mode, and icons
-- `sw.js` - offline asset caching
-- `icon-192.png` - small PWA icon
-- `icon-512.png` - large PWA icon
-- `icon-maskable-512.png` - maskable PWA icon
-- `HOW-TO.txt` - short end-user deployment and installation guide
+The service worker version is `farm-v4`. On the next online app launch it fetches the new app shell and removes the previous `farm-v*` cache. It does not clear localStorage or IndexedDB farm records.
