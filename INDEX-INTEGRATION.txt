@@ -1,0 +1,9 @@
+In index.html, find the end of the existing inline application script:
+</script></body></html>
+
+Change it to:
+</script>
+<script src="upgrade.js"></script>
+</body></html>
+
+Do not replace the existing inline application code. The upgrade script deliberately reuses the existing land editor, reports, map tools and JSON backup routines.
