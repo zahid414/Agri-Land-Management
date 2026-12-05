@@ -17,6 +17,7 @@
   var SYNC_BUSY = false;
   var SYNC_CONFLICT = false;
   var LOCAL_DIRTY = false;
+  var LOCAL_REVISION = 0;
   var REMOTE_POLL = null;
   var SYNC_STATUS = "Loading demonstration…";
   var ORIGINAL_setv = window.setv;
@@ -69,6 +70,22 @@
   }
 
   function localKey(userId) { return LEGACY_KEY + "_user_" + userId; }
+
+  function farmRecordCount(data) {
+    if (!data || typeof data !== "object") return 0;
+    return ["plots","entries","general","pays","tasks","stock","stockMoves"].reduce(function(total,key) {
+      return total + (Array.isArray(data[key]) ? data[key].length : 0);
+    }, 0);
+  }
+  function readFarmCandidate(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.plots) || !Array.isArray(parsed.entries)) return null;
+      return {key:key, raw:raw, data:safeFix(parsed), count:farmRecordCount(parsed)};
+    } catch (_) { return null; }
+  }
 
   function saveLocalForUser() {
     if (!ACTIVE_USER || DEMO_VIEW) return;
@@ -163,6 +180,7 @@
       return;
     }
     saveLocalForUser();
+    LOCAL_REVISION++;
     LOCAL_DIRTY = true;
     /* Do not auto-write a shared folder: account data stays in its own cache/cloud row. */
     queueCloudSync();
@@ -171,80 +189,66 @@
   async function activateUser(user) {
     if (!user) {
       if (REMOTE_POLL) { clearInterval(REMOTE_POLL); REMOTE_POLL = null; }
-      ACTIVE_USER = null;
-      LOCAL_DIRTY = false;
-      window.SBUSER = null;
-      await loadPublicDemo();
-      return;
+      ACTIVE_USER = null; LOCAL_DIRTY = false; LOCAL_REVISION = 0;
+      window.SBUSER = null; await loadPublicDemo(); return;
     }
     if (ACTIVE_USER === user.id && !DEMO_VIEW) return;
-
     if (REMOTE_POLL) { clearInterval(REMOTE_POLL); REMOTE_POLL = null; }
-    ACTIVE_USER = user.id;
-    LOCAL_DIRTY = false;
-    SYNC_CONFLICT = false;
-    window.SBUSER = user;
-    /* Preserve the original browser database before choosing the cloud copy. */
+    ACTIVE_USER = user.id; LOCAL_DIRTY = false; LOCAL_REVISION = 0;
+    SYNC_CONFLICT = false; window.SBUSER = user;
+    var keys = [localKey(user.id), localKey(user.id) + "_pre_cloud_backup"];
     if (user.id === OWNER_ID) {
+      keys.push(LEGACY_KEY, LEGACY_KEY + "_pre_upgrade_backup");
       try {
         var legacyBackup = localStorage.getItem(LEGACY_KEY);
-        if (legacyBackup && !localStorage.getItem(LEGACY_KEY + "_pre_upgrade_backup")) {
+        if (legacyBackup && !localStorage.getItem(LEGACY_KEY + "_pre_upgrade_backup"))
           localStorage.setItem(LEGACY_KEY + "_pre_upgrade_backup", legacyBackup);
-        }
       } catch (_) {}
     }
-    DEMO_VIEW = false;
-    document.body.classList.remove("demo-readonly");
-    var oldBanner = document.getElementById("demoReadOnlyBanner");
-    if (oldBanner) oldBanner.remove();
-    setStatus("Loading your private farm…");
-
-    try {
-      var response = await window.SB.from("farm_data")
-        .select("data,version,updated_at")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (response.error) throw response.error;
-
-      if (response.data && response.data.data) {
-        window.S = safeFix(response.data.data);
-        SYNC_VERSION = Number(response.data.version || 1);
-        SYNC_UPDATED_AT = response.data.updated_at || null;
-        saveLocalForUser();
-        LOCAL_DIRTY = false;
-        setStatus("Cloud data loaded · " + (user.email || "account"));
-      } else {
-        var cached = null;
-        try { cached = localStorage.getItem(localKey(user.id)); } catch (_) {}
-        /* Only the known original account may migrate the old un-namespaced key.
-           New accounts never inspect or inherit farmrec1. */
-        if (!cached && user.id === OWNER_ID) {
-          try { cached = localStorage.getItem(LEGACY_KEY); } catch (_) {}
-        }
-        window.S = cached ? safeFix(JSON.parse(cached)) : safeFix(emptyFarm());
-        SYNC_VERSION = 0;
-        SYNC_UPDATED_AT = null;
-        saveLocalForUser();
-        LOCAL_DIRTY = true;
-        setStatus("New private farm · preparing cloud sync");
-        queueCloudSync(300);
-      }
-
-      await loadOwnerDemoSettings(user);
-      startRemotePolling();
-      window.T = "dash";
-      drawSafely();
-    } catch (error) {
-      console.error(error);
-      setStatus("Could not load cloud data · local copy preserved");
+    var candidates = [];
+    keys.forEach(function(key) { var item=readFarmCandidate(key); if(item)candidates.push(item); });
+    candidates.sort(function(x,y) { return y.count-x.count; });
+    var bestLocal = candidates.length ? candidates[0] : null;
+    if (bestLocal) {
       try {
-        var fallback = localStorage.getItem(localKey(user.id));
-        if (fallback) window.S = safeFix(JSON.parse(fallback));
-        else if (user.id === OWNER_ID && localStorage.getItem(LEGACY_KEY)) window.S = safeFix(JSON.parse(localStorage.getItem(LEGACY_KEY)));
-        else window.S = safeFix(emptyFarm());
-      } catch (_) { window.S = safeFix(emptyFarm()); }
+        var backupKey=localKey(user.id)+"_pre_cloud_backup";
+        if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey,bestLocal.raw);
+      } catch (_) {}
+    }
+    DEMO_VIEW = false; document.body.classList.remove("demo-readonly");
+    var oldBanner=document.getElementById("demoReadOnlyBanner"); if(oldBanner)oldBanner.remove();
+    setStatus("Loading your private farm…");
+    try {
+      var response=await window.SB.from("farm_data").select("data,version,updated_at")
+        .eq("user_id",user.id).maybeSingle();
+      if(response.error)throw response.error;
+      var cloudData=response.data&&response.data.data;
+      var cloudCount=farmRecordCount(cloudData);
+      if(response.data&&cloudData&&cloudCount>0) {
+        window.S=safeFix(cloudData); SYNC_VERSION=Number(response.data.version||1);
+        SYNC_UPDATED_AT=response.data.updated_at||null; saveLocalForUser(); LOCAL_DIRTY=false;
+        setStatus("Cloud data loaded · "+(user.email||"account"));
+      } else if(bestLocal&&bestLocal.count>cloudCount) {
+        window.S=bestLocal.data; SYNC_VERSION=Number(response.data&&response.data.version||0);
+        SYNC_UPDATED_AT=response.data&&response.data.updated_at||null; saveLocalForUser(); LOCAL_DIRTY=true;
+        setStatus("Recovered local farm · preparing safe cloud sync");
+      } else if(response.data) {
+        window.S=safeFix(cloudData||emptyFarm()); SYNC_VERSION=Number(response.data.version||1);
+        SYNC_UPDATED_AT=response.data.updated_at||null; saveLocalForUser(); LOCAL_DIRTY=false;
+        setStatus("Cloud farm is empty · ready for your records");
+      } else {
+        window.S=bestLocal?bestLocal.data:safeFix(emptyFarm()); SYNC_VERSION=0; SYNC_UPDATED_AT=null;
+        saveLocalForUser(); LOCAL_DIRTY=!!(bestLocal&&bestLocal.count);
+        setStatus(LOCAL_DIRTY?"Local farm found · preparing cloud sync":"New private farm · ready");
+      }
+      await loadOwnerDemoSettings(user);
+      if(LOCAL_DIRTY)queueCloudSync(4500);
+      startRemotePolling(); window.T="dash"; drawSafely();
+    } catch(error) {
+      console.error(error); setStatus("Could not load cloud data · local copy preserved");
+      try { window.S=bestLocal?bestLocal.data:safeFix(emptyFarm()); } catch(_) { window.S=safeFix(emptyFarm()); }
       drawSafely();
-      if (window.toast) window.toast("Cloud load failed. Your local copy was not overwritten.");
+      if(window.toast)window.toast("Cloud load failed. Your local copy was not overwritten.");
     }
   }
 
@@ -266,39 +270,32 @@
   }
 
   async function syncCloud() {
-    SYNC_TIMER = null;
-    if (!ACTIVE_USER || DEMO_VIEW || !window.SB || SYNC_BUSY || navigator.onLine === false) return;
-    SYNC_BUSY = true;
+    SYNC_TIMER=null;
+    if(!ACTIVE_USER||DEMO_VIEW||!window.SB||SYNC_BUSY||navigator.onLine===false)return;
+    SYNC_BUSY=true;
+    var sentUser=ACTIVE_USER, sentRevision=LOCAL_REVISION, sentSnapshot;
+    try { sentSnapshot=JSON.parse(JSON.stringify(window.S)); } catch(_) { sentSnapshot=window.S; }
     setStatus("Syncing your farm…");
     try {
-      var result = await window.SB.rpc("sync_my_farm", {
-        p_data: window.S,
-        p_expected_version: SYNC_VERSION
-      });
-      if (result.error) throw result.error;
-      var answer = result.data || {};
-      if (answer.status === "conflict") {
-        SYNC_CONFLICT = true;
-        setStatus("Sync conflict · cloud has newer changes");
-        drawSafely();
-        return;
+      var result=await window.SB.rpc("sync_my_farm",{p_data:sentSnapshot,p_expected_version:SYNC_VERSION});
+      if(result.error)throw result.error;
+      if(ACTIVE_USER!==sentUser)return;
+      var answer=result.data||{};
+      if(answer.status==="conflict") {
+        SYNC_CONFLICT=true; setStatus("Sync conflict · cloud has newer changes"); drawSafely(); return;
       }
-      if (answer.status !== "saved") throw new Error("Unexpected sync response");
-      SYNC_VERSION = Number(answer.version || (SYNC_VERSION + 1));
-      SYNC_UPDATED_AT = answer.updated_at || new Date().toISOString();
-      SYNC_CONFLICT = false;
-      LOCAL_DIRTY = false;
-      saveLocalForUser();
-      setStatus("All changes synced · " + new Date().toLocaleTimeString());
-      /* Public demo is a manually published snapshot; private sync never refreshes it. */
-      var status = document.getElementById("accountSyncStatus");
-      if (status) status.textContent = SYNC_STATUS;
-    } catch (error) {
-      console.error(error);
-      setStatus("Sync paused · will retry when online");
-      if (ACTIVE_USER && !SYNC_CONFLICT && navigator.onLine !== false) queueCloudSync(8000);
+      if(answer.status!=="saved")throw new Error("Unexpected sync response");
+      SYNC_VERSION=Number(answer.version||(SYNC_VERSION+1));
+      SYNC_UPDATED_AT=answer.updated_at||new Date().toISOString();
+      SYNC_CONFLICT=false; LOCAL_DIRTY=LOCAL_REVISION!==sentRevision; saveLocalForUser();
+      setStatus(LOCAL_DIRTY?"New edits waiting to sync…":"All changes synced · "+new Date().toLocaleTimeString());
+      var status=document.getElementById("accountSyncStatus"); if(status)status.textContent=SYNC_STATUS;
+    } catch(error) {
+      console.error(error); setStatus("Sync paused · will retry when online");
+      if(ACTIVE_USER&&!SYNC_CONFLICT&&navigator.onLine!==false)queueCloudSync(8000);
     } finally {
-      SYNC_BUSY = false;
+      SYNC_BUSY=false;
+      if(ACTIVE_USER&&LOCAL_DIRTY&&!SYNC_CONFLICT&&navigator.onLine!==false&&!SYNC_TIMER)queueCloudSync(1200);
     }
   }
 
@@ -579,7 +576,6 @@ function owner(){return !!(window.SBUSER&&window.SBUSER.id===OWNER)}
 
 /* Seed quantity is explicitly maund; existing numeric values are preserved. */
 if(window.FM&&window.FM.Seed)window.FM.Seed.q=["Quantity (maund)","maund"];
-(data().entries||[]).forEach(function(e){if(e.cat==="Seed")e.unit="maund"});
 
 /* Stop upgrade.js from silently refreshing the public showcase after each private sync.
    The explicit publish action below uses the original Supabase .from method. */
@@ -712,36 +708,72 @@ window.draw=function(){
 /* Farm-wide 7-day weather dashboard. One dashboard icon; location is derived
    from the registered farm map coordinates, not the phone's live GPS. */
 var FARM_WX=null,FARM_WX_LOADING=false,FARM_WX_ERROR="",FARM_WX_CACHE_FRESH=false;
-function farmWeatherLocation(){
+var FARM_WX_SELECTED_ID="all";
+var FARM_WX_REQUEST_KEY="";
+function farmWeatherLocations(){
  var roots=(window.TOP?window.TOP():[]), candidates=[];
- roots.forEach(function(p){
-   var pts=Array.isArray(p.pts)?p.pts:[], c=null;
-   if(pts.length){var la=0,lo=0;pts.forEach(function(q){la+=Number(q[0]);lo+=Number(q[1])});c=[la/pts.length,lo/pts.length]}
-   else if(p.loc&&p.loc.length>=2)c=[Number(p.loc[0]),Number(p.loc[1])];
-   if(c&&isFinite(c[0])&&isFinite(c[1]))candidates.push({c:c,p:p});
- });
- /* If parent plots have no location, use registered child crop-area locations. */
- if(!candidates.length)(window.LV?window.LV():[]).forEach(function(p){var pts=Array.isArray(p.pts)?p.pts:[],c=null;if(pts.length){var a=0,b=0;pts.forEach(function(q){a+=Number(q[0]);b+=Number(q[1])});c=[a/pts.length,b/pts.length]}else if(p.loc&&p.loc.length>=2)c=[Number(p.loc[0]),Number(p.loc[1])];if(c&&isFinite(c[0])&&isFinite(c[1]))candidates.push({c:c,p:p})});
- if(!candidates.length)return null;
- var lat=0,lon=0;candidates.forEach(function(x){lat+=x.c[0];lon+=x.c[1]});
- return {lat:lat/candidates.length,lon:lon/candidates.length,count:candidates.length,place:(candidates[0].p&&(window.plc?window.plc(candidates[0].p):candidates[0].p.place))||((window.S&&S.cfg&&S.cfg.sub)||"Registered farm area")};
+ function add(p,index){
+  if(!p)return;
+  var pts=Array.isArray(p.pts)?p.pts:[],c=null;
+  if(pts.length){var la=0,lo=0,count=0;pts.forEach(function(q){if(q&&isFinite(Number(q[0]))&&isFinite(Number(q[1]))){la+=Number(q[0]);lo+=Number(q[1]);count++}});if(count)c=[la/count,lo/count]}
+  else if(p.loc&&p.loc.length>=2)c=[Number(p.loc[0]),Number(p.loc[1])];
+  if(c&&isFinite(c[0])&&isFinite(c[1]))candidates.push({id:String(p.id!=null?p.id:index),c:c,p:p});
+ }
+ roots.forEach(add);
+ if(!candidates.length)(window.LV?window.LV():[]).forEach(add);
+ return candidates;
 }
+function farmWeatherLocation(){
+ var candidates=farmWeatherLocations(); if(!candidates.length)return null;
+ if(FARM_WX_SELECTED_ID!=="all"){
+  var selected=candidates.find(function(x){return x.id===String(FARM_WX_SELECTED_ID)});
+  if(selected)return {lat:selected.c[0],lon:selected.c[1],count:1,id:selected.id,place:(window.plc?window.plc(selected.p):selected.p.place)||selected.p.name||"Selected land"};
+  FARM_WX_SELECTED_ID="all";
+ }
+ var lat=0,lon=0;candidates.forEach(function(x){lat+=x.c[0];lon+=x.c[1]});
+ return {lat:lat/candidates.length,lon:lon/candidates.length,count:candidates.length,id:"all",place:"All mapped farm areas · average"};
+}
+window.setFarmWeatherLocation=function(id){
+ FARM_WX_SELECTED_ID=String(id||"all"); FARM_WX=null; FARM_WX_ERROR=""; FARM_WX_CACHE_FRESH=false; farmWeatherLoad(true);
+};
+
 function farmWeatherCode(code){var m={0:["☀️","Clear sky"],1:["🌤️","Mainly clear"],2:["⛅","Partly cloudy"],3:["☁️","Overcast"],45:["🌫️","Fog"],48:["🌫️","Depositing rime fog"],51:["🌦️","Light drizzle"],53:["🌦️","Drizzle"],55:["🌧️","Dense drizzle"],56:["🌧️","Freezing drizzle"],57:["🌧️","Heavy freezing drizzle"],61:["🌦️","Light rain"],63:["🌧️","Rain"],65:["🌧️","Heavy rain"],66:["🌧️","Freezing rain"],67:["🌧️","Heavy freezing rain"],71:["🌨️","Light snowfall"],73:["🌨️","Snowfall"],75:["❄️","Heavy snowfall"],77:["🌨️","Snow grains"],80:["🌦️","Rain showers"],81:["🌧️","Showers"],82:["⛈️","Heavy showers"],85:["🌨️","Snow showers"],86:["❄️","Heavy snow showers"],95:["⛈️","Thunderstorm"],96:["⛈️","Thunderstorm with hail"],99:["⛈️","Severe thunderstorm with hail"]};return m[Number(code)]||["🌡️","Weather conditions"]}
 function farmWeatherLoad(force){
- var loc=farmWeatherLocation();if(!loc){FARM_WX_ERROR="No registered farm location found. Add a GPS pin or map corners to at least one land, then reopen Weather.";window.draw();return}
+ var loc=farmWeatherLocation();
+ if(!loc){FARM_WX_ERROR="No registered farm location found. Add a GPS pin or map corners to at least one land, then reopen Weather.";window.draw();return}
+ var requestKey=loc.lat.toFixed(4)+","+loc.lon.toFixed(4);
  try{var cache=JSON.parse(localStorage.getItem("farm_weather_v2")||"null");if(!force&&cache&&cache.data&&Date.now()-cache.t<7200000&&Math.abs(cache.lat-loc.lat)<.015&&Math.abs(cache.lon-loc.lon)<.015){FARM_WX=cache.data;FARM_WX_CACHE_FRESH=true;}else FARM_WX_CACHE_FRESH=false;}catch(e){FARM_WX_CACHE_FRESH=false}
  if(FARM_WX&&!force&&FARM_WX_CACHE_FRESH){FARM_WX_ERROR="";window.draw();return}
  if(navigator.onLine===false){FARM_WX_ERROR=FARM_WX?"You are offline. Showing the last saved forecast.":"You are offline and no saved forecast is available yet.";window.draw();return}
- if(FARM_WX_LOADING)return;FARM_WX_LOADING=true;FARM_WX_ERROR="";window.draw();
+ if(FARM_WX_LOADING){FARM_WX_REQUEST_KEY=requestKey;return}
+ FARM_WX_LOADING=true;FARM_WX_ERROR="";FARM_WX_REQUEST_KEY=requestKey;window.draw();
  var fields="current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset";
  var url="https://api.open-meteo.com/v1/forecast?latitude="+loc.lat.toFixed(4)+"&longitude="+loc.lon.toFixed(4)+"&"+fields+"&timezone=auto&forecast_days=7";
- fetch(url).then(function(r){if(!r.ok)throw new Error("Weather service returned "+r.status);return r.json()}).then(function(j){if(!j.current||!j.daily||!j.daily.time)throw new Error("Forecast data is incomplete");FARM_WX=j;FARM_WX_CACHE_FRESH=true;FARM_WX_ERROR="";try{localStorage.setItem("farm_weather_v2",JSON.stringify({t:Date.now(),lat:loc.lat,lon:loc.lon,data:j}))}catch(e){}}).catch(function(e){FARM_WX_ERROR=FARM_WX?"Could not refresh. Showing the last saved forecast.":"Weather could not be loaded. Check your internet connection and try again.";console.warn("Farm weather:",e)}).then(function(){FARM_WX_LOADING=false;if(window.T==="weather")window.draw()});
+ fetch(url).then(function(r){if(!r.ok)throw new Error("Weather service returned "+r.status);return r.json()}).then(function(j){
+  if(!j.current||!j.daily||!j.daily.time)throw new Error("Forecast data is incomplete");
+  var nowLoc=farmWeatherLocation(),nowKey=nowLoc&&nowLoc.lat.toFixed(4)+","+nowLoc.lon.toFixed(4);
+  if(nowKey!==requestKey)return;
+  FARM_WX=j;FARM_WX_CACHE_FRESH=true;FARM_WX_ERROR="";
+  try{localStorage.setItem("farm_weather_v2",JSON.stringify({t:Date.now(),lat:loc.lat,lon:loc.lon,data:j}))}catch(e){}
+ }).catch(function(e){FARM_WX_ERROR=FARM_WX?"Could not refresh. Showing the last saved forecast.":"Weather could not be loaded. Check your internet connection and try again.";console.warn("Farm weather:",e)}).then(function(){
+  FARM_WX_LOADING=false;
+  var latest=farmWeatherLocation(),latestKey=latest&&latest.lat.toFixed(4)+","+latest.lon.toFixed(4);
+  if(latestKey!==requestKey&&window.T==="weather"){FARM_WX=null;farmWeatherLoad(true);return}
+  if(window.T==="weather")window.draw();
+ });
 }
+
 function farmWeatherInsights(d){var a=[],rain=0,cold=99,hot=0;for(var i=0;i<Math.min(3,d.time.length);i++){rain+=Number(d.precipitation_sum[i])||0;cold=Math.min(cold,Number(d.temperature_2m_min[i])||99);hot=Math.max(hot,Number(d.temperature_2m_max[i])||0)}if(rain>=10)a.push({i:"🌧️",t:"Rainfall expected",d:"Around "+rain.toFixed(1)+" mm is forecast over the next three days. Recheck field moisture before planned irrigation."});else if(rain>=3)a.push({i:"🌦️",t:"Some rainfall possible",d:"Rain is forecast over the next three days. Review irrigation needs against actual field conditions."});if(cold<=3)a.push({i:"❄️",t:"Cool nights ahead",d:"Forecast minimum reaches "+Math.round(cold)+"°C. Monitor sensitive crops and local frost advisories."});if(hot>=35)a.push({i:"🌡️",t:"High daytime temperatures",d:"Temperatures may reach "+Math.round(hot)+"°C. Check crop water stress and irrigation timing."});if(!a.length)a.push({i:"🌱",t:"No major weather alert",d:"No strong rainfall, cold or heat signal appears in the next three days. Continue routine field scouting."});return a}
 function farmWeatherView(){
  var loc=farmWeatherLocation(),j=FARM_WX,d=j&&j.daily,c=j&&j.current;
  var h='<div class="section-head"><div><h1>Farm weather</h1><p>7-day forecast for your registered farm location</p></div><div class="dash-actions"><button class="btn o s" onclick="go(\'dash\')">← Dashboard</button><button class="btn o s" onclick="farmWeatherLoad(true)" '+(FARM_WX_LOADING?'disabled':'')+'>↻ Refresh</button></div></div>';
  if(!loc)return h+'<div class="fw-empty"><div style="font-size:42px">📍</div><h2>Register your farm location</h2><p>Weather uses the saved GPS pin or map boundary of your land. It does not use your phone location.</p><button class="btn" onclick="go(\'set\')">Open land locations</button></div>';
+ var wxPlaces=farmWeatherLocations();
+ if(wxPlaces.length>1){
+  var options='<option value="all" '+(FARM_WX_SELECTED_ID==="all"?'selected':'')+'>All mapped farm areas · average</option>';
+  wxPlaces.forEach(function(x){var label=(window.plc?window.plc(x.p):x.p.place)||x.p.name||("Land "+x.id);options+='<option value="'+esc(x.id)+'" '+(String(FARM_WX_SELECTED_ID)===x.id?'selected':'')+'>'+esc(label)+'</option>'});
+  h+='<div class="card n fw-location-card"><label for="farmWeatherLocationSelect">Forecast location</label><select id="farmWeatherLocationSelect" class="fw-location-select" onchange="setFarmWeatherLocation(this.value)">'+options+'</select><p class="note">Choose one registered land area or view the average location of all mapped areas.</p></div>';
+ }
  if(FARM_WX_LOADING&&!j)h+='<div class="fw-empty"><div style="font-size:38px">⛅</div><h2>Loading your farm forecast…</h2><p>Fetching live weather for '+esc(loc.place)+'.</p></div>';
  if(FARM_WX_ERROR)h+='<div class="fw-alert">'+esc(FARM_WX_ERROR)+'</div>';
  if(!j)return h+'<div class="fw-empty"><p>Forecast is not available yet.</p><button class="btn" onclick="farmWeatherLoad(true)">Try again</button></div>';
@@ -768,7 +800,7 @@ window.dash=function(){var h=previousWeatherDash?previousWeatherDash():"";
 };
 /* Stop the old first-land mini forecast; weather now loads on demand in its screen. */
 window.wxGet=function(){};
-var weatherCss=document.createElement("style");weatherCss.textContent='.fw-dash-button{color:#2b83b7!important}.fw-hero{border-radius:22px;padding:20px;background:radial-gradient(circle at 90% 12%,rgba(255,255,255,.2),transparent 30%),linear-gradient(125deg,#15506e,#277fa0 60%,#62a8b5);color:#fff;box-shadow:0 12px 30px rgba(28,94,123,.18);margin-bottom:13px}.fw-hero-top{display:flex;justify-content:space-between;gap:12px}.fw-kicker{font-size:9px;letter-spacing:.15em;font-weight:850;color:#d8f1f4}.fw-hero h2{font-size:20px;margin:5px 0;color:#fff}.fw-hero small{color:#e0f1f4;font-size:11px}.fw-big-icon{font-size:52px}.fw-now{display:flex;align-items:center;gap:14px;margin:15px 0}.fw-now strong{font-size:64px;line-height:1;letter-spacing:-.07em}.fw-now b,.fw-now span{display:block}.fw-now b{font-size:16px}.fw-now span{font-size:11px;color:#e0f1f4;margin-top:4px}.fw-hero-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.fw-hero-stats div{background:#ffffff20;border:1px solid #ffffff30;border-radius:13px;padding:10px}.fw-hero-stats small,.fw-metrics small{display:block;font-size:10px;opacity:.8}.fw-hero-stats b{font-size:16px}.fw-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:13px}.fw-metrics>div{padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}.fw-metrics small{color:var(--muted);opacity:1}.fw-metrics b{display:block;font-size:14px;margin-top:4px}.fw-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fw-day{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:11px;min-width:0}.fw-day> b{font-size:12px}.fw-day-icon{display:block;font-size:27px;margin:5px 0}.fw-day small{display:block;color:var(--muted);font-size:10px;min-height:27px}.fw-temp{display:flex;gap:9px;align-items:baseline;margin:7px 0}.fw-temp b{font-size:20px}.fw-temp span{color:var(--muted);font-size:13px}.fw-rain{font-size:10px;color:var(--blue)}.fw-insight{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.fw-insight:last-child{border:0}.fw-insight>span{font-size:22px}.fw-insight b{font-size:12px}.fw-insight p{font-size:11px;color:var(--muted);margin:3px 0 0}.fw-empty{padding:24px 18px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:18px}.fw-empty p{font-size:12px;color:var(--muted)}.fw-alert{padding:11px 13px;margin:8px 0;border-radius:12px;background:#fff2d9;color:#704d13;border:1px solid #efd9a7;font-size:12px}@media(min-width:700px){.fw-days{grid-template-columns:repeat(4,minmax(0,1fr))}.fw-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}';document.head.appendChild(weatherCss);
+var weatherCss=document.createElement("style");weatherCss.textContent=".fw-location-card{margin-bottom:12px}.fw-location-select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}.fw-location-card label{display:block;font-weight:750;margin-bottom:7px}.fw-location-card .note{margin:7px 0 0}"+'.fw-dash-button{color:#2b83b7!important}.fw-hero{border-radius:22px;padding:20px;background:radial-gradient(circle at 90% 12%,rgba(255,255,255,.2),transparent 30%),linear-gradient(125deg,#15506e,#277fa0 60%,#62a8b5);color:#fff;box-shadow:0 12px 30px rgba(28,94,123,.18);margin-bottom:13px}.fw-hero-top{display:flex;justify-content:space-between;gap:12px}.fw-kicker{font-size:9px;letter-spacing:.15em;font-weight:850;color:#d8f1f4}.fw-hero h2{font-size:20px;margin:5px 0;color:#fff}.fw-hero small{color:#e0f1f4;font-size:11px}.fw-big-icon{font-size:52px}.fw-now{display:flex;align-items:center;gap:14px;margin:15px 0}.fw-now strong{font-size:64px;line-height:1;letter-spacing:-.07em}.fw-now b,.fw-now span{display:block}.fw-now b{font-size:16px}.fw-now span{font-size:11px;color:#e0f1f4;margin-top:4px}.fw-hero-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.fw-hero-stats div{background:#ffffff20;border:1px solid #ffffff30;border-radius:13px;padding:10px}.fw-hero-stats small,.fw-metrics small{display:block;font-size:10px;opacity:.8}.fw-hero-stats b{font-size:16px}.fw-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:13px}.fw-metrics>div{padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}.fw-metrics small{color:var(--muted);opacity:1}.fw-metrics b{display:block;font-size:14px;margin-top:4px}.fw-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fw-day{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:11px;min-width:0}.fw-day> b{font-size:12px}.fw-day-icon{display:block;font-size:27px;margin:5px 0}.fw-day small{display:block;color:var(--muted);font-size:10px;min-height:27px}.fw-temp{display:flex;gap:9px;align-items:baseline;margin:7px 0}.fw-temp b{font-size:20px}.fw-temp span{color:var(--muted);font-size:13px}.fw-rain{font-size:10px;color:var(--blue)}.fw-insight{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.fw-insight:last-child{border:0}.fw-insight>span{font-size:22px}.fw-insight b{font-size:12px}.fw-insight p{font-size:11px;color:var(--muted);margin:3px 0 0}.fw-empty{padding:24px 18px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:18px}.fw-empty p{font-size:12px;color:var(--muted)}.fw-alert{padding:11px 13px;margin:8px 0;border-radius:12px;background:#fff2d9;color:#704d13;border:1px solid #efd9a7;font-size:12px}@media(min-width:700px){.fw-days{grid-template-columns:repeat(4,minmax(0,1fr))}.fw-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}';document.head.appendChild(weatherCss);
 var drawBeforeWeather=window.draw;
 window.draw=function(){
  if(window.T==="weather"){
