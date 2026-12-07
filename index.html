@@ -180,6 +180,7 @@ body.pres{padding:0}body.pres #app{padding:0;max-width:none}body.pres .appbar,bo
 <div class="hero"><h1 id="ht">Farm record</h1><p id="hs">Samundri, Faisalabad</p><div class="kp" id="kp"></div></div>
 <div id="fsb" onclick="reco()"></div><div id="app"></div><nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="offline-bootstrap.js"></script>
 <script>
 var CAT={"Land preparation":"x","Seed":"x","Sowing":"x","Watering":"x","Fertilizer":"x","Pesticide":"x","Labour":"x","Diesel":"x","Harvesting":"x","Transport":"x","Land rent":"x","Other":"x","Harvest output":"y","Sale":"s","Fodder cut":"f"};
 var HINT={"Seed":"kg","Fertilizer":"bags","Tractor fuel and oil":"litres","Irrigation":"hours","Labour":"workers","Pesticide and herbicide":"litres","Harvest output":"maund","Sale":"maund","Fodder cut":"maund"};
@@ -722,4 +723,5 @@ S=load();D=blank();kp();draw();fsInit();try{if("serviceWorker" in navigator&&loc
 
 </script>
 <script src="upgrade.js"></script>
+<script src="finance-v2.js"></script>
 </body></html>
