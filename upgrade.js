@@ -629,39 +629,88 @@ window.editStock=function(id){var x=stock().stock.find(function(i){return i.id==
 window.deleteStock=function(id){var s=stock(),x=s.stock.find(function(i){return i.id===id});if(!x||!confirm("Delete "+x.name+" from inventory? History will remain."))return;s.stock=s.stock.filter(function(i){return i.id!==id});window.save();window.draw()};
 window.morev=function(){var h=old.morev?old.morev():"";if(!window.SBUSER)return h;var tile='<button class="more-tile" onclick="go(\'stock\')"><span class="tile-icon">'+window.ico("boxes")+'</span><b>Farm stock</b><small>Fertilizer, pesticide, seed and other inventory</small></button>',i=h.lastIndexOf("</div>");return i<0?h+tile:h.slice(0,i)+tile+h.slice(i)};
 
-/* Stock-use selector is added to the existing crop activity form. */
+/* Stock-use selector is integrated with the activity form and supports safe edits. */
+function movementsFor(id){return stock().stockMoves.filter(function(m){return m.action==="Used"&&(m.entryIds||[]).indexOf(Number(id))>=0})}
+function movementFor(id){return movementsFor(id)[0]||null}
 window.addv=function(){
- var h=old.addv?old.addv():"",cat=window.AT||"",items=stock().stock.filter(function(x){return x.category===cat&&Number(x.qty)>0});
- if(!items.length||["Fertilizer","Pesticide","Seed","Diesel","Other"].indexOf(cat)<0)return h;
- var block='<div class="card n" style="margin-top:10px"><h3>Deduct from existing stock</h3><label>Choose stock item</label><select id="stockUseId" onchange="stockUseChanged()"><option value="">Do not deduct from stock</option>'+items.map(function(x){return'<option value="'+x.id+'">'+esc(x.name)+' · '+n(x.qty)+' '+esc(x.unit)+' available</option>'}).join("")+'</select><p class="note">The activity quantity will be deducted from this stock item when saved. Units must match.</p></div>',i=h.lastIndexOf("</div>");
- return i<0?h+block:h.slice(0,i)+block+h.slice(i);
+ var h=old.addv?old.addv():"",cat=window.AT||"",editId=Number(window.ED||0),linked=editId?movementsFor(editId):[],current=linked.length?linked[0]:null;
+ var items=stock().stock.filter(function(x){return x.category===cat&&(Number(x.qty)>0||(current&&x.id===current.itemId))});
+ if(items.length&&["Fertilizer","Pesticide","Seed","Diesel","Other"].indexOf(cat)>=0){
+  var block='<div class="card n" style="margin-top:10px"><h3>Deduct from existing stock</h3><label>Choose stock item</label><select id="stockUseId" onchange="stockUseChanged()"><option value="">Do not deduct from stock</option>'+items.map(function(x){return'<option value="'+x.id+'" '+(current&&x.id===current.itemId?'selected':'')+'>'+esc(x.name)+' · '+n(x.qty)+' '+esc(x.unit)+' available</option>'}).join("")+'</select><p class="note">The activity quantity is deducted when saved. Units must match. When editing, the previous stock movement is adjusted only after the entry saves.</p></div>';
+  var saveBtn=/<button class="btn" onclick="saveE\(\)">[\s\S]*?<\/button>/;
+  var match=h.match(saveBtn);
+  if(match)h=h.replace(saveBtn,block+match[0]);else h+=block;
+ }
+ return h;
 };
 window.stockUseChanged=function(){var id=Number((document.getElementById("stockUseId")||{}).value||0),it=stock().stock.find(function(x){return x.id===id}),u=document.getElementById("fu");if(it&&u&&Array.prototype.some.call(u.options,function(o){return o.value===it.unit}))u.value=it.unit};
 
-/* Stock-linked activities are deleted safely (stock returned); re-enter to edit. */
-function movementFor(id){return stock().stockMoves.find(function(m){return m.action==="Used"&&(m.entryIds||[]).indexOf(id)>=0})}
-window.edit=function(id){if(movementFor(id)){alert("This entry deducted stock. Delete it and enter it again to change quantity; deleting returns the stock.");return}if(old.edit)return old.edit(id)};
+/* Delete first, then reverse stock only if the legacy delete actually succeeded. */
+window.edit=function(id){if(old.edit)return old.edit(id)};
 window.del=function(id){
- var s=stock(),e=(s.entries||[]).find(function(x){return x.id===id}),ids=e?(e.grp?(s.entries||[]).filter(function(x){return x.grp===e.grp}).map(function(x){return x.id}):[id]):[id];
- s.stockMoves.slice().forEach(function(m){if(m.action!=="Used"||!(m.entryIds||[]).some(function(x){return ids.indexOf(x)>=0}))return;var it=s.stock.find(function(x){return x.id===m.itemId});if(it)it.qty=n(it.qty+m.qty);s.stockMoves=s.stockMoves.filter(function(x){return x!==m})});
+ var s=stock(),e=(s.entries||[]).find(function(x){return Number(x.id)===Number(id)}),ids=e?(e.grp?(s.entries||[]).filter(function(x){return x.grp===e.grp}).map(function(x){return Number(x.id)}):[Number(id)]):[Number(id)];
  if(old.del)old.del(id);
+ var stillExists=(s.entries||[]).some(function(x){return ids.indexOf(Number(x.id))>=0});
+ if(stillExists)return;
+ s.stockMoves.slice().forEach(function(m){
+  if(m.action!=="Used"||!(m.entryIds||[]).some(function(x){return ids.indexOf(Number(x))>=0}))return;
+  var it=s.stock.find(function(x){return Number(x.id)===Number(m.itemId)});
+  if(it)it.qty=n(Number(it.qty)+Number(m.qty||0));
+  s.stockMoves=s.stockMoves.filter(function(x){return x!==m});
+ });
+ window.save();
 };
 window.saveE0=function(){
- var id=Number((document.getElementById("stockUseId")||{}).value||0);
- if(!id||window.ED){if(old.saveE0)return old.saveE0();return}
- var it=stock().stock.find(function(x){return x.id===id}),q=Number((document.getElementById("fq")||{}).value||0),u=document.getElementById("fu");
- var unit=u?u.value:((window.FM[window.AT]||{}).q||[])[1];if(Array.isArray(unit))unit=unit[0];
- if(!it){alert("Selected stock item not found.");return}
- if(!q||q<0){alert("Enter a quantity to deduct.");return}
- if(String(unit)!==String(it.unit)){alert("Unit mismatch: activity uses "+unit+" while stock uses "+it.unit+".");return}
- if(q>Number(it.qty)+1e-7){alert("Insufficient stock. Available: "+it.qty+" "+it.unit+".");return}
- var before=(data().entries||[]).length;if(old.saveE0)old.saveE0();
- var added=(data().entries||[]).slice(before);if(!added.length)return;
- var total=added.reduce(function(a,e){return a+(Number(e.qty)||0)},0);if(total<=0)return;
- it.qty=n(it.qty-total);stock().stockMoves.push({id:Date.now(),itemId:it.id,itemName:it.name,action:"Used",qty:n(total),unit:it.unit,date:today(),entryIds:added.map(function(e){return e.id}),note:"Used on crop activity"});
- window.save();say(n(total)+" "+it.unit+" deducted from "+it.name+". Remaining: "+it.qty+" "+it.unit+".");
+ var editId=Number(window.ED||0),stockId=Number((document.getElementById("stockUseId")||{}).value||0);
+ var s=stock(),entry=editId?(s.entries||[]).find(function(x){return Number(x.id)===editId}):null,oldQty=entry?Number(entry.qty||0):0;
+ var linked=editId?movementsFor(editId):[],prior=linked[0]||null;
+ if(linked.length>1){alert("This activity has multiple stock movements. It was not changed; please review the stock register first.");return}
+ if(editId&&prior&&entry&&Number(prior.qty)+1e-7<oldQty){alert("The recorded stock movement is smaller than this activity quantity. No changes were made to protect stock balances.");return}
+ if(editId&&prior&&!s.stock.some(function(x){return Number(x.id)===Number(prior.itemId)})){alert("The original stock item for this activity is missing. No changes were made; review the stock register first.");return}
+ var selected=stockId?s.stock.find(function(x){return Number(x.id)===stockId}):null;
+ if(stockId&&!selected){alert("Selected stock item not found.");return}
+ var unitEl=document.getElementById("fu"),unit=unitEl?unitEl.value:((window.FM[window.AT]||{}).q||[])[1];if(Array.isArray(unit))unit=unit[0];
+ var requested=Number((document.getElementById("fq")||{}).value||0);
+ if(selected){
+  if(String(unit)!==String(selected.unit)){alert("Unit mismatch: activity uses "+unit+" while stock uses "+selected.unit+".");return}
+  var available=Number(selected.qty)||0;
+  if(prior&&Number(prior.itemId)===Number(selected.id)&&entry)available+=oldQty;
+  if(!requested||requested<0){alert("Enter a valid activity quantity.");return}
+  if(requested>available+1e-7){alert("Insufficient stock. Available after reversing the previous issue: "+available+" "+selected.unit+".");return}
+ }
+ if(editId){
+  if(old.saveE0)old.saveE0();
+  if(Number(window.ED||0)===editId)return;
+  var updated=(s.entries||[]).find(function(x){return Number(x.id)===editId});
+  if(!updated)return;
+  if(prior){
+   var oldItem=s.stock.find(function(x){return Number(x.id)===Number(prior.itemId)});
+   if(oldItem)oldItem.qty=n(Number(oldItem.qty)+oldQty);
+   var remaining=(prior.entryIds||[]).filter(function(x){return Number(x)!==editId});
+   if(remaining.length){prior.qty=n(Number(prior.qty)-oldQty);prior.entryIds=remaining;}
+   else s.stockMoves=s.stockMoves.filter(function(x){return x!==prior});
+  }
+  if(selected){
+   var q=n(updated.qty||0);
+   if(q>Number(selected.qty)+1e-7){alert("The saved quantity exceeds available stock. Stock was not deducted; please review the entry and stock register.");window.save();return}
+   selected.qty=n(Number(selected.qty)-q);
+   s.stockMoves.push({id:Date.now(),itemId:selected.id,itemName:selected.name,action:"Used",qty:q,unit:selected.unit,date:today(),entryIds:[editId],note:"Adjusted on edited crop activity"});
+  }
+  window.save();say(selected?"Stock usage updated.":"Previous stock usage returned to inventory.");
+  return;
+ }
+ if(!selected){if(old.saveE0)old.saveE0();return}
+ var before=(s.entries||[]).length;
+ if(old.saveE0)old.saveE0();
+ var added=(s.entries||[]).slice(before);
+ if(!added.length)return;
+ var total=added.reduce(function(sum,e){return sum+(Number(e.qty)||0)},0);
+ if(total<=0)return;
+ if(total>Number(selected.qty)+1e-7){alert("Saved quantity exceeds available stock. Please review stock balances.");return}
+ selected.qty=n(Number(selected.qty)-total);
+ s.stockMoves.push({id:Date.now(),itemId:selected.id,itemName:selected.name,action:"Used",qty:n(total),unit:selected.unit,date:today(),entryIds:added.map(function(e){return e.id}),note:"Used on crop activity"});
+ window.save();say(n(total)+" "+selected.unit+" deducted from "+selected.name+". Remaining: "+selected.qty+" "+selected.unit+".");
 };
-
 /* Excel workbook: full activity details, finance, stock and per-land sheets. */
 function allActivity(entries){
  var r=[["Date","Season","Land","Crop","Activity","Product / variety","Method / source","Quantity","Unit","Workers","Days","Rate (Rs)","Amount (Rs)","Paid grain (maund)","Paid to","Paid (Rs)","Due (Rs)","Notes"]];
@@ -680,6 +729,7 @@ window.dlSheets=function(lands,fn){
  if((s.general||[]).length){sh.push(["Farm finances",window.farmFinanceRows()]);sh.push(["Person ledger",window.personLedgerRows()])}
  sh.push(["Stock inventory",[["Item","Category","Quantity","Unit","Low-stock alert","Notes"]].concat((s.stock||[]).map(function(x){return[x.name,x.category,n(x.qty),x.unit,n(x.min),x.note||""]}))]);
  sh.push(["Stock movements",[["Date","Item","Action","Quantity","Unit","Details"]].concat((s.stockMoves||[]).map(function(x){return[x.date,x.itemName,x.action,n(x.qty),x.unit,x.note||""]}))]);
+ if(window.agriAccountingSheets){window.agriAccountingSheets().forEach(function(sheet){sh.push([sheet[0],sheet[1]]);});}
  var blob=window.xlsx(sh),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(fn||"Farm_records")+"_"+today()+".xlsx";document.body.appendChild(a);a.click();setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(a.href)},700);say("Downloading complete Excel workbook.");
 };
 window.dlAll=function(){window.dlSheets(window.LV(),"Farm_all_lands")};

@@ -1,6 +1,6 @@
-/* Agri-Land Management service worker · offline-first release v8 */
+/* Agri-Land Management service worker · offline-first release v9 */
 "use strict";
-var CACHE_VERSION="farm-v8";
+var CACHE_VERSION="farm-v9";
 var CORE_ASSETS=[
  "./","./index.html","./upgrade.js","./offline-bootstrap.js","./finance-v2.js",
  "./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-maskable-512.png"
