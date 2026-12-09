@@ -2,7 +2,7 @@
 
 **An offline-first farm operations workspace for land records, crop activities, mapping, stock and farm finances.**
 
-![Agri-Land Management dashboard preview](docs/dashboard-snapshot.png)
+![Agri-Land Management dashboard preview](dashboard-snapshot.png)
 
 > **Dashboard preview:** This is an illustrative, documentation snapshot based on the dashboard layout and components in `index.html`. The names, quantities, balances, field shapes and weather shown are sample values—not live farm data and not a captured user account.
 
