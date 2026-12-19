@@ -1,0 +1,42 @@
+{
+  "wheat": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Wheat stage depends on sowing date, variety, temperature and local conditions. Common stages include germination, tillering, stem elongation, booting, heading, flowering, grain filling and maturity. Yellowing or spots can have multiple causes including nutrient issues, waterlogging, drought, disease, salinity or natural senescence. Confirm with field inspection and local extension guidance.",
+    "checks": ["Check whether symptoms occur on older or younger leaves", "Inspect both leaf surfaces and the lower stem", "Check field drainage and recent irrigation", "Compare affected and healthy patches", "Use a soil test before concluding a nutrient deficiency"]
+  },
+  "rice": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Rice growth includes seedling, tillering, panicle initiation, booting, heading, flowering and grain filling. Leaf discoloration, lesions or wilting may result from disease, insects, nutrient imbalance, water stress or herbicide injury. Do not diagnose from one photograph alone.",
+    "checks": ["Inspect leaf lesions and their margins", "Check water depth and field uniformity", "Inspect stems and leaf sheaths for insect injury", "Compare symptoms across crop stages", "Confirm nutrient problems with soil or plant testing"]
+  },
+  "cotton": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Cotton development includes squaring, flowering, boll formation and boll opening. Leaf curling, yellowing and spotting may have several causes including sucking pests, viruses, nutrient issues, water stress or chemical injury. A photo cannot confirm a pest or virus.",
+    "checks": ["Inspect leaf undersides for whiteflies, aphids and mites", "Check new growth for distortion", "Inspect squares and young bolls", "Look for field-wide patterns and edge effects", "Use local scouting thresholds before treatment"]
+  },
+  "maize": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Maize stages include emergence, vegetative leaf stages, tasseling, silking, grain fill and maturity. Leaf lesions, windowing, whorl damage and yellowing can have multiple biotic and abiotic causes. Photograph symptoms with the whole plant and close-up views.",
+    "checks": ["Inspect the whorl and underside of leaves", "Look for frass or feeding damage", "Check soil moisture and drainage", "Compare lower and upper leaves", "Confirm nutrient concerns with soil testing"]
+  },
+  "sugarcane": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Sugarcane growth includes establishment, tillering, grand growth and maturity. Leaf drying, streaks, spots or stunting may be associated with disease, pests, water stress, salinity or nutrient problems. Variety and crop age matter.",
+    "checks": ["Inspect stalk bases and internodes", "Check leaf midribs and both leaf surfaces", "Look for borer entry holes and frass", "Assess irrigation uniformity", "Seek local confirmation before disease-specific treatment"]
+  },
+  "potato": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Potato stages include emergence, vegetative growth, tuber initiation, bulking and maturity. Leaf blight-like symptoms, wilting and chlorosis can have several causes; humidity, temperature, irrigation and crop age are important context.",
+    "checks": ["Inspect leaf lesions and stems", "Check lower leaves and nearby plants", "Review recent humidity, rainfall and irrigation", "Avoid handling or moving potentially infected plant material between fields", "Get local diagnosis before fungicide decisions"]
+  },
+  "canola": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Canola stages include rosette, stem elongation, flowering, pod formation and seed filling. Yellowing, leaf spots and poor flowering may reflect pests, disease, nutrient status, water stress or weather.",
+    "checks": ["Inspect growing points and leaf undersides", "Check flowering and pod development", "Look for aphids and chewing damage", "Review soil moisture and field drainage", "Confirm nutrient issues with testing"]
+  },
+  "berseem": {
+    "region": "Punjab, Pakistan",
+    "note": "General reference only. Berseem is a multi-cut forage legume. Growth and regrowth depend on stand age, cutting interval, irrigation and soil conditions. Yellowing or poor regrowth may relate to waterlogging, nutrient status, disease or cutting stress.",
+    "checks": ["Check crown and root condition", "Review days since last cut", "Assess drainage and irrigation", "Compare regrowth across the field", "Use soil testing for nutrient decisions"]
+  }
+}
