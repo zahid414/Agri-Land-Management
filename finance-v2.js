@@ -24,7 +24,7 @@ function num(x){var v=Number(x);return isFinite(v)?v:0;}
 function rnd(x){return Math.round((num(x)+Number.EPSILON)*100)/100;}
 function money(x){return "Rs "+Math.round(num(x)).toLocaleString("en-PK");}
 function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function today(){return window.today?window.today():new Date().toISOString().slice(0,10);}
+function today(){return window.today?window.today():new Date().toLocaleDateString('en-CA');}
 function uid(){var s=S();s.nid=(num(s.nid)||10)+1;return s.nid;}
 function save(){if(window.save)window.save();queueBackup();}
 function readonly(){return document.body.classList.contains("demo-readonly");}

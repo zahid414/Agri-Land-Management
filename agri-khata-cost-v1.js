@@ -13,14 +13,14 @@ var oldStockView=window.stockView;
 if(typeof oldStockView==='function')window.stockView=function(){var h=oldStockView();var marker='<label>Note</label>';h=h.replace(marker,itemCostMarkup()+marker);var list='<th class="r">Alert</th>';h=h.replace(list,list+'<th class="r">Unit cost</th><th class="r">Stock value</th>');h=h.replace(/<td class="r">'\+n\(x.min\)\+'<\/td>/g,'<td class="r">\'+n(x.min)+\'</td><td class="r">\'+(x.avgCost==null?"—":money(x.avgCost))+\'</td><td class="r">\'+(x.avgCost==null?"Unvalued":money(num(x.qty)*num(x.avgCost)))+\'</td>');return h;};
 var oldSaveStock=window.saveStockItem;
 window.saveStockItem=function(){var input=document.getElementById('stockUnitCost'),cost=input&&input.value.trim()!==''?Number(input.value):null;if(cost!==null&&(!isFinite(cost)||cost<0)){alert('Enter a valid non-negative unit cost.');return;}var s=stock(),sid=Number((document.getElementById('stockId')||{}).value||0),existing=s.stock.find(x=>Number(x.id)===sid);if(existing&&cost!==null){var oldQty=num(existing.qty),oldCost=avgCost(existing);if(oldQty>0&&oldCost!==null&&Math.abs(cost-oldCost)>0.000001&&!confirm('This changes the average cost of all remaining stock. Continue?'))return;existing.avgCost=cost;existing.openingValued=true;}
- if(oldSaveStock)oldSaveStock();var it=s.stock.find(x=>Number(x.id)===sid)||s.stock[s.stock.length-1];if(it&&cost!==null&&!sid){var q=num(it.qty);it.avgCost=cost;it.openingValued=true;it.openingValueDate=new Date().toISOString().slice(0,10);}save();};
+ if(oldSaveStock)oldSaveStock();var it=s.stock.find(x=>Number(x.id)===sid)||s.stock[s.stock.length-1];if(it&&cost!==null&&!sid){var q=num(it.qty);it.avgCost=cost;it.openingValued=true;it.openingValueDate=new Date().toLocaleDateString('en-CA');}save();};
 var oldEditStock=window.editStock;window.editStock=function(id){if(oldEditStock)oldEditStock(id);var x=stock().stock.find(i=>Number(i.id)===Number(id)),e=document.getElementById('stockUnitCost');if(e)e.value=x&&x.avgCost!=null?x.avgCost:'';};
 /* Existing activity stock movement is extended with cost and land reference. */
 var oldSaveE0=window.saveE0;
 window.saveE0=function(){var before=new Set(stock().stockMoves.map(m=>m.id));if(oldSaveE0)oldSaveE0();var s=stock();s.stockMoves.forEach(function(m){if(before.has(m.id)||m.action!=='Used'||m.cost!=null)return;var it=s.stock.find(x=>Number(x.id)===Number(m.itemId));if(!it||avgCost(it)===null)return;var entries=(s.entries||[]).filter(e=>(m.entryIds||[]).map(Number).includes(Number(e.id)));m.unitCost=avgCost(it);m.cost=num(m.qty)*m.unitCost;m.landId=entries[0]?entries[0].plot:null;m.costStatus='valued';});save();};
 /* Worker Khata v2: itemised cash, salary, absence, holiday and wheat settlement. */
 function ensure(){var s=farm();if(!Array.isArray(s.workers))s.workers=[];if(!Array.isArray(s.workEntries))s.workEntries=[];if(!Array.isArray(s.workPayments))s.workPayments=[];if(!Array.isArray(s.wheatClaims))s.wheatClaims=[];if(!Array.isArray(s.workKhataTx))s.workKhataTx=[];}
-function dateNow(){return new Date().toISOString().slice(0,10);}
+function dateNow(){return new Date().toLocaleDateString('en-CA');}
 function workerName(wid){var w=farm().workers.find(x=>String(x.id)===String(wid));return w?w.name:'Unknown worker';}
 function total(a,fn){return a.reduce((t,x)=>t+num(fn(x)),0);}
 function recalcWheat(workerId,month){

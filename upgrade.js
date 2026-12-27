@@ -73,7 +73,7 @@
 
   function farmRecordCount(data) {
     if (!data || typeof data !== "object") return 0;
-    return ["plots","entries","general","pays","tasks","stock","stockMoves"].reduce(function(total,key) {
+    return ["plots","entries","general","pays","tasks","stock","stockMoves","dairy"].reduce(function(total,key) {
       return total + (Array.isArray(data[key]) ? data[key].length : 0);
     }, 0);
   }
@@ -89,7 +89,13 @@
 
   function saveLocalForUser() {
     if (!ACTIVE_USER || DEMO_VIEW) return;
-    try { localStorage.setItem(localKey(ACTIVE_USER), JSON.stringify(window.S)); } catch (_) {}
+    try {
+      localStorage.setItem(localKey(ACTIVE_USER), JSON.stringify(window.S));
+      localStorage.setItem(localKey(ACTIVE_USER)+"_sync", JSON.stringify({dirty:LOCAL_DIRTY,version:SYNC_VERSION}));
+    } catch (e) {
+      console.error(e);
+      alert("Could not save on this device (storage may be full). Download a JSON backup from Settings now.");
+    }
   }
 
   function showGenericDemo() {
@@ -163,7 +169,7 @@
     if (!DEMO_VIEW) return;
     var button = event.target && event.target.closest ? event.target.closest("button") : null;
     if (!button) return;
-    if (button.closest("#nav")) return;
+    if (button.closest("#nav") || button.closest("#gate") || button.closest("#vBtn,#vPanel")) return;
     var action = button.getAttribute("onclick") || "";
     if (/go\s*\(/.test(action) || /pg\s*\(/.test(action) || /fsr\s*\(/.test(action) || button.hasAttribute("data-a")) return;
     if (window.T === "settings" && /signIn|signUp|resetPassword/.test(action)) return;
@@ -179,9 +185,9 @@
       if (DEMO_VIEW && window.toast) window.toast("Demo mode is read-only.");
       return;
     }
-    saveLocalForUser();
     LOCAL_REVISION++;
     LOCAL_DIRTY = true;
+    saveLocalForUser();
     /* Do not auto-write a shared folder: account data stays in its own cache/cloud row. */
     queueCloudSync();
   };
@@ -208,7 +214,13 @@
     var candidates = [];
     keys.forEach(function(key) { var item=readFarmCandidate(key); if(item)candidates.push(item); });
     candidates.sort(function(x,y) { return y.count-x.count; });
-    var bestLocal = candidates.length ? candidates[0] : null;
+    // The live account copy wins over older, larger backups (which may hold deleted records).
+    var current = candidates.filter(function(c){return c.key===localKey(user.id);})[0];
+    var bestLocal = current || candidates[0] || null;
+    var meta = null;
+    try { meta = JSON.parse(localStorage.getItem(localKey(user.id)+"_sync")); } catch (_) {}
+    var pending = !!(meta && meta.dirty && current);
+    SYNC_VERSION = Number(meta && meta.version || 0);
     if (bestLocal) {
       try {
         var backupKey=localKey(user.id)+"_pre_cloud_backup";
@@ -224,21 +236,29 @@
       if(response.error)throw response.error;
       var cloudData=response.data&&response.data.data;
       var cloudCount=farmRecordCount(cloudData);
-      if(response.data&&cloudData&&cloudCount>0) {
+      if(pending) {
+        // Unsynced edits from an earlier session: never overwrite them with the cloud copy.
+        window.S=current.data; LOCAL_DIRTY=true;
+        SYNC_CONFLICT=Number(response.data&&response.data.version||0)!==SYNC_VERSION;
+        if(SYNC_CONFLICT) {
+          try { localStorage.setItem(localKey(user.id)+"_conflict_backup",current.raw); } catch (_) {}
+        }
+        setStatus(SYNC_CONFLICT?"Sync conflict · your offline edits are kept on this device":"Offline edits found · syncing");
+      } else if(response.data&&cloudData&&cloudCount>0) {
         window.S=safeFix(cloudData); SYNC_VERSION=Number(response.data.version||1);
-        SYNC_UPDATED_AT=response.data.updated_at||null; saveLocalForUser(); LOCAL_DIRTY=false;
+        SYNC_UPDATED_AT=response.data.updated_at||null; LOCAL_DIRTY=false; saveLocalForUser();
         setStatus("Cloud data loaded · "+(user.email||"account"));
       } else if(bestLocal&&bestLocal.count>cloudCount) {
         window.S=bestLocal.data; SYNC_VERSION=Number(response.data&&response.data.version||0);
-        SYNC_UPDATED_AT=response.data&&response.data.updated_at||null; saveLocalForUser(); LOCAL_DIRTY=true;
+        SYNC_UPDATED_AT=response.data&&response.data.updated_at||null; LOCAL_DIRTY=true; saveLocalForUser();
         setStatus("Recovered local farm · preparing safe cloud sync");
       } else if(response.data) {
         window.S=safeFix(cloudData||emptyFarm()); SYNC_VERSION=Number(response.data.version||1);
-        SYNC_UPDATED_AT=response.data.updated_at||null; saveLocalForUser(); LOCAL_DIRTY=false;
+        SYNC_UPDATED_AT=response.data.updated_at||null; LOCAL_DIRTY=false; saveLocalForUser();
         setStatus("Cloud farm is empty · ready for your records");
       } else {
         window.S=bestLocal?bestLocal.data:safeFix(emptyFarm()); SYNC_VERSION=0; SYNC_UPDATED_AT=null;
-        saveLocalForUser(); LOCAL_DIRTY=!!(bestLocal&&bestLocal.count);
+        LOCAL_DIRTY=!!(bestLocal&&bestLocal.count); saveLocalForUser();
         setStatus(LOCAL_DIRTY?"Local farm found · preparing cloud sync":"New private farm · ready");
       }
       await loadOwnerDemoSettings(user);
@@ -571,7 +591,7 @@ function stock(){var s=data();if(!Array.isArray(s.stock))s.stock=[];if(!Array.is
 function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function n(x){return Math.round((Number(x)||0)*100)/100}
 function say(x){if(window.toast)window.toast(x);else alert(x)}
-function today(){return window.today?window.today():new Date().toISOString().slice(0,10)}
+function today(){return window.today?window.today():new Date().toLocaleDateString('en-CA')}
 function owner(){return !!(window.SBUSER&&window.SBUSER.id===OWNER)}
 
 /* Seed quantity is explicitly maund; existing numeric values are preserved. */

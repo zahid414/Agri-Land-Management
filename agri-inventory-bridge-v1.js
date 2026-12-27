@@ -20,7 +20,7 @@ function num(v){var n=Number(v);return isFinite(n)?n:0;}
 function rnd(v){return Math.round((num(v)+Number.EPSILON)*100)/100;}
 function qtyRound(v){return Math.round((num(v)+Number.EPSILON)*1000000)/1000000;}
 function next(arr){return (arr||[]).reduce(function(m,x){return Math.max(m,num(x.id));},0)+1;}
-function today(){return window.today?window.today():new Date().toISOString().slice(0,10);}
+function today(){return window.today?window.today():new Date().toLocaleDateString('en-CA');}
 function save(){if(window.save)window.save();}
 function toast(s){if(window.toast)window.toast(s);}
 function entryById(id){return (farm().entries||[]).find(function(e){return Number(e.id)===Number(id);});}
