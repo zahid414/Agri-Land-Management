@@ -169,7 +169,7 @@
     if (!DEMO_VIEW) return;
     var button = event.target && event.target.closest ? event.target.closest("button") : null;
     if (!button) return;
-    if (button.closest("#nav") || button.closest("#gate") || button.closest("#vBtn,#vPanel")) return;
+    if (button.closest("#nav") || button.closest("#gate") || button.closest("#agriDockHandle")) return;
     var action = button.getAttribute("onclick") || "";
     if (/go\s*\(/.test(action) || /pg\s*\(/.test(action) || /fsr\s*\(/.test(action) || button.hasAttribute("data-a")) return;
     if (window.T === "settings" && /signIn|signUp|resetPassword/.test(action)) return;

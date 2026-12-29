@@ -2,33 +2,9 @@
 (function(){
 'use strict';
 var css=`
-#vBtn{position:fixed;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:50;width:44px;height:44px;border-radius:50%;border:2px solid #b8943f;background:var(--surface);font-size:20px}
-#vPanel{position:fixed;right:12px;bottom:calc(138px + env(safe-area-inset-bottom));z-index:50;width:230px}
-#vPanel label{display:block;margin:8px 0}
-.icon-s #nav svg{width:16px;height:16px}.icon-l #nav svg{width:28px;height:28px}
-.no-labels #nav button{font-size:0!important}.no-labels #nav button *:not(svg):not(use):not(path):not(rect):not(circle){font-size:0}
-.min-nav #nav{display:none}.min-nav #vBtn{bottom:12px}.min-nav #vPanel{bottom:64px}
 .wk{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}.wk .btn{margin:0;width:100%;flex-direction:column;min-height:72px}
 .card.closed>*:not(h2){display:none!important}.card>h2{cursor:pointer}`;
 var st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
-
-var pref={size:'m',labels:true,nav:true};
-try{Object.assign(pref,JSON.parse(localStorage.getItem('agri_view')));}catch(e){}
-var root=document.documentElement;
-function apply(){
-  root.classList.toggle('icon-s',pref.size==='s');root.classList.toggle('icon-l',pref.size==='l');
-  root.classList.toggle('no-labels',!pref.labels);root.classList.toggle('min-nav',!pref.nav);
-  try{localStorage.setItem('agri_view',JSON.stringify(pref));}catch(e){}
-}
-var b=document.createElement('button');b.id='vBtn';b.textContent='⚙️';b.setAttribute('aria-label','Display settings');
-var p=document.createElement('div');p.id='vPanel';p.className='card';p.hidden=true;
-p.innerHTML='<label>Icon size <select id="vSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label><label><input type="checkbox" id="vLab"> Show icon names</label><label><input type="checkbox" id="vNav"> Show bottom bar</label><button class="btn o" id="vHome">Home</button>';
-document.body.append(p,b);
-var q=function(i){return p.querySelector(i);};
-q('#vSize').value=pref.size;q('#vLab').checked=pref.labels;q('#vNav').checked=pref.nav;
-p.onchange=function(){pref={size:q('#vSize').value,labels:q('#vLab').checked,nav:q('#vNav').checked};apply();};
-b.onclick=function(){p.hidden=!p.hidden;};q('#vHome').onclick=function(){p.hidden=true;window.go('dash');};
-apply();
 
 var ICONS=[[/add worker/i,'👷'],[/edit/i,'✏️'],[/delete/i,'🗑️'],[/resign/i,'🚪'],[/reactivate/i,'↩️'],[/save/i,'💾'],[/payment|transaction|entry/i,'💵'],[/work/i,'🌾'],[/view/i,'📒'],[/cancel/i,'✖️']];
 function khata(app){
@@ -69,6 +45,10 @@ window.agriCopyAsk=function(){
   if(navigator.clipboard)navigator.clipboard.writeText(box.value).then(function(){window.toast('Copied');},function(){});
 };
 
+var TOOLS=[['profit','chart','Profit per acre'],['dairy','droplet','Buffalo dairy'],['workkhata','book','Worker Khata'],['assist','sprout','Field assistant']];
+function tiles(){
+  return TOOLS.filter(function(t){return t[0]!=='workkhata';}).map(function(t){return '<button class="more-tile" onclick="go(\''+t[0]+'\')"><span class="tile-icon">'+window.ico(t[1])+'</span><b>'+t[2]+'</b></button>';}).join('');
+}
 var oldGo=window.go;
 window.go=function(tab){
   if(tab!=='workkhata')return oldGo(tab);
@@ -76,14 +56,37 @@ window.go=function(tab){
 };
 var old=window.draw;
 window.draw=function(){
+  document.body.dataset.tab=window.T||'';
   if(window.T==='workkhata'){window.go('workkhata');return;}
   var app=document.getElementById('app');
   if(window.T==='assist'){window.nav();app.innerHTML='<button class="btn o s" onclick="go(\'dash\')">Back</button>'+assistant();return;}
   old.apply(this,arguments);
-  var quick=app.querySelector('.quick');
-  if(quick)quick.insertAdjacentHTML('beforeend','<button class="btn" onclick="go(\'workkhata\')">👷 Worker Khata</button><button class="btn" onclick="go(\'assist\')">🤖 Field assistant</button>');
+  if(window.T==='more'){var t=app.querySelector('.more-tile');if(t&&t.parentElement)t.parentElement.insertAdjacentHTML('beforeend',tiles());}
 };
 document.getElementById('app').addEventListener('click',function(e){
   if(e.target.tagName==='H2'&&e.target.parentElement.classList.contains('card'))e.target.parentElement.classList.toggle('closed');
 });
+
+/* Side dock: Crop AI and Water Meter icons can be tucked away at the screen edge. */
+(function(){
+  var st=document.createElement('style');
+  st.textContent='#agriDock{position:fixed;right:0;bottom:calc(92px + env(safe-area-inset-bottom));z-index:38;display:flex;align-items:center}'+
+  '#agriDock .dk-btns{display:flex;flex-direction:column;gap:8px;padding-right:8px}'+
+  '#agriDock .dk-btns button{position:static!important;right:auto!important;bottom:auto!important}'+
+  '#agriDock.shut .dk-btns{display:none}'+
+  '#agriDockHandle{width:20px;height:46px;padding:0;border:1px solid var(--line,#ddd);border-right:0;border-radius:12px 0 0 12px;background:var(--surface,#fff);color:var(--green,#1f6845);font-size:18px;line-height:1;box-shadow:-2px 2px 8px rgba(16,44,32,.15)}';
+  document.head.appendChild(st);
+  var dock=document.createElement('div');dock.id='agriDock';
+  var h=document.createElement('button');h.id='agriDockHandle';h.type='button';
+  var box=document.createElement('div');box.className='dk-btns';
+  dock.append(h,box);document.body.appendChild(dock);
+  function paint(){var shut=dock.classList.contains('shut');h.textContent=shut?'‹':'›';h.setAttribute('aria-label',shut?'Show tools':'Hide tools');}
+  try{if(localStorage.getItem('agri_dock')==='shut')dock.classList.add('shut');}catch(e){}
+  paint();
+  h.onclick=function(){dock.classList.toggle('shut');try{localStorage.setItem('agri_dock',dock.classList.contains('shut')?'shut':'open');}catch(e){}paint();};
+  var tries=0,t=setInterval(function(){
+    ['agriAiLaunch','agriMeterLaunch'].forEach(function(id){var el=document.getElementById(id);if(el&&el.parentNode!==box)box.appendChild(el);});
+    if(box.children.length>=2||++tries>60)clearInterval(t);
+  },300);
+})();
 })();

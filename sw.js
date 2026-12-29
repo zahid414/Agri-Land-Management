@@ -1,6 +1,6 @@
 /* Agri-Land service worker — Worker Khata Profile Upgrade */
 "use strict";
-var CACHE_VERSION="farm-v15";
+var CACHE_VERSION="farm-v17";
 var CORE_ASSETS=["./","./index.html","./upgrade.js","./offline-bootstrap.js","./finance-v2.js","./agri-khata-cost-v1.js","./agri-khata-profile-upgrade.js","./ai-tools.js","./launch-v14.js","./launch-v15.js","./agri-inventory-bridge-v1.js","./ai/crop-knowledge-pk.json","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-maskable-512.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE_VERSION).then(c=>c.addAll(CORE_ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("farm-v")&&k!==CACHE_VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

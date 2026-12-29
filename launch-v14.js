@@ -2,13 +2,12 @@
 (function(){
 'use strict';
 var css=`
-.card,.kt{border-radius:16px;border-bottom:4px solid var(--line);box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 8px 18px -8px rgba(10,35,20,.35)}
-.btn{border-radius:12px;box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 4px 0 rgba(10,45,25,.28)}
-.btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(10,45,25,.28)}
+body:not([data-tab="dash"]) .card,body:not([data-tab="dash"]) .kt{border-radius:16px;border-bottom:4px solid var(--line);box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 8px 18px -8px rgba(10,35,20,.35)}
+body:not([data-tab="dash"]) .btn{border-radius:12px;box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 4px 0 rgba(10,45,25,.28)}
+body:not([data-tab="dash"]) .btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(10,45,25,.28)}
 #nav{box-shadow:0 -8px 22px -10px rgba(10,35,20,.4);border-top:2px solid #b8943f}
 #nav button{border-radius:12px}#nav button:active{transform:translateY(2px)}
-h1,h2{font-family:Georgia,'Times New Roman',serif}
-.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.quick .btn{margin:0;width:100%;min-height:58px}
+body:not([data-tab="dash"]) h1,body:not([data-tab="dash"]) h2{font-family:Georgia,'Times New Roman',serif}
 #gate{position:fixed;inset:0;z-index:9999;overflow:auto;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#0f3d25,#1f6b41 60%,#b8943f)}
 #gate .card{width:100%;max-width:380px}#gate input,.fm input,.fm select{width:100%;box-sizing:border-box;margin:5px 0;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}`;
 var st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
@@ -68,7 +67,6 @@ window.draw=function(){
   var app=document.getElementById('app');
   if(window.T==='profit'||window.T==='dairy'){window.nav();app.innerHTML='<button class="btn o s" onclick="go(\'dash\')">Back</button>'+(window.T==='profit'?profit():dairy());return;}
   old.apply(this,arguments);
-  if(window.T==='dash'||window.T==='more')app.insertAdjacentHTML('afterbegin','<div class="quick"><button class="btn" onclick="go(\'profit\')">📈 Profit per acre</button><button class="btn" onclick="go(\'dairy\')">🐃 Dairy</button></div>');
 };
 
 /* Map labels: keep each land's lines together and move groups that collide. */
