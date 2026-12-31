@@ -45,9 +45,9 @@ window.agriCopyAsk=function(){
   if(navigator.clipboard)navigator.clipboard.writeText(box.value).then(function(){window.toast('Copied');},function(){});
 };
 
-var TOOLS=[['profit','chart','Profit per acre'],['dairy','droplet','Buffalo dairy'],['workkhata','book','Worker Khata'],['assist','sprout','Field assistant']];
+var TOOLS=[['profit','chart','Profit per acre','Cost, sales and result for each land'],['dairy','droplet','Buffalo dairy','Milk, sales, fodder and expenses'],['workkhata','book','Worker Khata',''],['assist','sprout','Field assistant','Irrigation reminders from sowing date']];
 function tiles(){
-  return TOOLS.filter(function(t){return t[0]!=='workkhata';}).map(function(t){return '<button class="more-tile" onclick="go(\''+t[0]+'\')"><span class="tile-icon">'+window.ico(t[1])+'</span><b>'+t[2]+'</b></button>';}).join('');
+  return TOOLS.filter(function(t){return t[0]!=='workkhata';}).map(function(t){return '<button class="more-tile" onclick="go(\''+t[0]+'\')"><span class="tile-icon">'+window.ico(t[1])+'</span><b>'+t[2]+'</b><small>'+t[3]+'</small></button>';}).join('');
 }
 var oldGo=window.go;
 window.go=function(tab){
@@ -81,7 +81,7 @@ document.getElementById('app').addEventListener('click',function(e){
   var box=document.createElement('div');box.className='dk-btns';
   dock.append(h,box);document.body.appendChild(dock);
   function paint(){var shut=dock.classList.contains('shut');h.textContent=shut?'‹':'›';h.setAttribute('aria-label',shut?'Show tools':'Hide tools');}
-  try{if(localStorage.getItem('agri_dock')==='shut')dock.classList.add('shut');}catch(e){}
+  try{if(localStorage.getItem('agri_dock')!=='open')dock.classList.add('shut');}catch(e){}
   paint();
   h.onclick=function(){dock.classList.toggle('shut');try{localStorage.setItem('agri_dock',dock.classList.contains('shut')?'shut':'open');}catch(e){}paint();};
   var tries=0,t=setInterval(function(){
